@@ -34,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         keyItem = menu.addItem(withTitle: "", action: #selector(openAccessibility), keyEquivalent: ""); keyItem.target = self
         audioItem = menu.addItem(withTitle: "", action: #selector(openScreenRecording), keyEquivalent: ""); audioItem.target = self
         menu.addItem(.separator())
+        menu.addItem(withTitle: "Quick View", action: #selector(quickView), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: ",").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit NotchShelf", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -42,8 +43,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(showSettings), name: .openSettings, object: nil)
 
         keys.handler = { [m] in
-            switch $0 { case .previous: m.skip("previous"); case .playPause: m.playPause(); case .next: m.skip("next") }
+            switch $0 { case .previous: m.skip("previous"); case .playPause: m.playPause(); case .next: m.skip("next"); case .quickView: m.quickToggle(); case .escape: m.closeQuick() }
         }
+        keys.quickIsOpen = { [m] in m.quick }
         keys.start()
         if !UserDefaults.standard.bool(forKey: "loginConfigured") { // first run: start at login by default
             try? SMAppService.mainApp.register()
@@ -66,6 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let cw = d.double(forKey: "closedWidth"), w = d.double(forKey: "width"), h = d.double(forKey: "height")
         let closedZone = NSRect(x: cx - cw / 2, y: top - 32, width: cw, height: 32)
         let openZone = NSRect(x: cx - w / 2 - 10, y: top - h - 10, width: w + 20, height: h + 10)
+        if m.quick { return } // opened by shortcut: hover must not close it
         let hot = m.open ? openZone.contains(p) : closedZone.contains(p)
         let ignore = !m.open && !closedZone.contains(p)
         if panel.ignoresMouseEvents != ignore { panel.ignoresMouseEvents = ignore }
@@ -84,6 +87,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc func openAccessibility() { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!) }
     @objc func openScreenRecording() { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!) }
+
+    @objc func quickView() { m.quickToggle() }
 
     @objc func showSettings() {
         if settingsWin == nil {

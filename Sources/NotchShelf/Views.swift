@@ -9,7 +9,7 @@ let accents: [String: Color] = ["Blue": .blue, "Green": .green, "Pink": .pink, "
 let defaultSettings: [String: Any] = [
     "width": 460.0, "height": 210.0, "radius": 22.0, "closedWidth": 250.0,
     "animSpeed": 1.0, "hoverDelay": 0.03, "accent": "Green", "defaultTab": "music",
-    "miniPlayer": true, "mediaKeys": true, "showProgress": true, "statsWithMusic": true, "artTint": true, "clipLimit": 15, "show_music": true, "show_shelf": true, "show_clips": true, "show_stats": true,
+    "miniPlayer": true, "hotkey": "ctrlOptSpace", "quickSeconds": 6.0, "mediaKeys": true, "showProgress": true, "statsWithMusic": true, "artTint": true, "clipLimit": 15, "show_music": true, "show_shelf": true, "show_clips": true, "show_stats": true,
 ]
 
 struct Slide: ViewModifier {
@@ -318,6 +318,8 @@ struct SettingsView: View {
     @AppStorage("artTint") var artTint = true
     @AppStorage("mediaKeys") var mediaKeys = true
     @AppStorage("launchAtLogin") var launchAtLogin = true
+    @AppStorage("hotkey") var hotkey = "ctrlOptSpace"
+    @AppStorage("quickSeconds") var quickSeconds = 6.0
     @AppStorage("showProgress") var showProgress = true
     @AppStorage("statsWithMusic") var statsWithMusic = true
     @AppStorage("clipLimit") var clipLimit = 15
@@ -342,6 +344,8 @@ struct SettingsView: View {
                 Toggle("Mini player when closed", isOn: $mini)
                 Toggle("Show stats beside music", isOn: $statsWithMusic)
                 Toggle("F7 / F8 / F9 control playback", isOn: $mediaKeys)
+                Picker("Quick view shortcut", selection: $hotkey) { ForEach(hotkeyChoices, id: \.id) { Text($0.label).tag($0.id) } }
+                slider("Quick view stays (s, 0 = until toggled)", $quickSeconds, 0...30)
                 Toggle("Launch at login", isOn: $launchAtLogin).onChange(of: launchAtLogin) { on in
                     if on { try? SMAppService.mainApp.register() } else { try? SMAppService.mainApp.unregister() }
                 }

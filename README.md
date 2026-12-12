@@ -20,6 +20,7 @@ black pill that grows out of the notch.
 - **File shelf**: drop files on the notch, drag them out later.
 - **Clipboard history** (text, in memory only, skips items password managers mark
   as secret).
+- **Quick view shortcut** (default ⌃⌥ Space): expands the notch from the keyboard without taking focus, so you can glance at the player and stats while typing. It hides after a few seconds, on Esc, or on the same shortcut. Shortcut and duration are configurable.
 - **F7 / F8 / F9** control playback globally (previous / play-pause / next).
 - Smooth spring animations, directional tab transitions, staggered open.
 - **Settings**: accent colour, sizes, corner radius, animation speed, hover delay,
@@ -50,7 +51,7 @@ macOS asks for these the first time they are needed. Nothing leaves your machine
 | Permission | Used for |
 |---|---|
 | Automation (Spotify / Music) | Reading the current track, artwork and controlling playback |
-| Accessibility | Catching F7 / F8 / F9 globally |
+| Accessibility | Catching F7 / F8 / F9 and the quick-view shortcut globally |
 | Screen & System Audio Recording | Measuring audio levels for the equalizer (levels only, nothing is recorded or stored) |
 
 The menu-bar icon shows the status of the last two and links straight to the right
@@ -88,7 +89,7 @@ build_app.sh       packages and installs the .app
 - [ ] Battery and device widgets (AirPods, keyboard, mouse)
 - [ ] Multi-display support and per-display layout
 - [ ] Hover gestures: swipe to switch tabs, scroll to change volume
-- [ ] Custom hotkey to open the notch, and remappable media keys
+- [ ] Fully custom hotkey recorder and remappable media keys
 - [ ] Themes, custom colours, widget order and a drag-to-arrange layout
 - [ ] Lyrics view
 - [ ] Notarized releases and a Homebrew cask

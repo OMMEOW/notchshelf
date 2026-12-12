@@ -21,6 +21,8 @@ final class StatsModel: ObservableObject { @Published var s = Snap() }
 final class Model: ObservableObject {
     @Published var open = false
     @Published var pin = false
+    @Published var quick = false      // opened by shortcut, ignores hover
+    private var hideItem: DispatchWorkItem?
     @Published var tab: Tab = .music
     @Published var shelf: [URL] = []
     @Published var clips: [String] = []
@@ -65,6 +67,18 @@ final class Model: ObservableObject {
         }
         statsTick(); refreshMusic()
     }
+
+    func quickToggle() { quick ? closeQuick() : openQuick() }
+    func openQuick() {
+        quick = true; flushStats(); open = true
+        hideItem?.cancel()
+        let secs = UserDefaults.standard.double(forKey: "quickSeconds")
+        guard secs > 0 else { return }
+        let item = DispatchWorkItem { [weak self] in self?.closeQuick() }
+        hideItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + secs, execute: item)
+    }
+    func closeQuick() { quick = false; hideItem?.cancel(); if !pin { open = false } }
 
     func clipTick() {
         let pb = NSPasteboard.general

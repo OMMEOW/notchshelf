@@ -8,11 +8,20 @@ func dlog(_ m: String) {
     else { try? line.write(toFile: f, atomically: true, encoding: .utf8) }
 }
 
+let hotkeyChoices: [(id: String, label: String, code: Int, mods: CGEventFlags)] = [
+    ("ctrlOptSpace", "⌃⌥ Space", 49, [.maskControl, .maskAlternate]),
+    ("optSpace", "⌥ Space", 49, [.maskAlternate]),
+    ("cmdShiftSpace", "⌘⇧ Space", 49, [.maskCommand, .maskShift]),
+    ("ctrlOptN", "⌃⌥ N", 45, [.maskControl, .maskAlternate]),
+    ("off", "Off", -1, []),
+]
+
 /// Global F7/F8/F9 (previous / play-pause / next). Handles both the media-key events the Mac sends by default
 /// and plain F7/F8/F9 key codes when "use F1, F2 as standard function keys" is on. Needs Accessibility permission.
 final class MediaKeys {
     var handler: ((Action) -> Void)?
-    enum Action { case previous, playPause, next }
+    enum Action { case previous, playPause, next, quickView, escape }
+    var quickIsOpen: () -> Bool = { false }
     private var tap: CFMachPort?
     private var prompted = false, lastTrust: Bool?
 
@@ -39,7 +48,20 @@ final class MediaKeys {
     private func handle(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
         let pass = Unmanaged.passUnretained(event)
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput { if let tap { CGEvent.tapEnable(tap: tap, enable: true) }; return pass }
-        guard UserDefaults.standard.bool(forKey: "mediaKeys") else { return pass }
+        let d = UserDefaults.standard
+
+        if type == .keyDown || type == .keyUp {
+            let key = Int(event.getIntegerValueField(.keyboardEventKeycode))
+            let mods = event.flags.intersection([.maskControl, .maskAlternate, .maskCommand, .maskShift])
+            // quick-view shortcut
+            if let hk = hotkeyChoices.first(where: { $0.id == d.string(forKey: "hotkey") }), hk.code == key, hk.mods == mods {
+                if type == .keyDown && event.getIntegerValueField(.keyboardEventAutorepeat) == 0 { DispatchQueue.main.async { self.handler?(.quickView) } }
+                return nil
+            }
+            // Esc closes an open quick view but still reaches the app you are typing in
+            if key == 53, type == .keyDown, quickIsOpen() { DispatchQueue.main.async { self.handler?(.escape) } }
+        }
+        guard d.bool(forKey: "mediaKeys") else { return pass }
 
         var action: Action?, down = false
         if type.rawValue == 14 { // NX_SYSDEFINED: media keys
