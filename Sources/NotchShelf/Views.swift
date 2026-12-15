@@ -7,9 +7,9 @@ extension Notification.Name { static let openSettings = Notification.Name("openS
 let accents: [String: Color] = ["Blue": .blue, "Green": .green, "Pink": .pink, "Orange": .orange, "Purple": .purple, "White": .white]
 
 let defaultSettings: [String: Any] = [
-    "width": 460.0, "height": 210.0, "radius": 22.0, "closedWidth": 250.0,
+    "width": 460.0, "height": 210.0, "radius": 22.0, "closedWidth": 260.0,
     "animSpeed": 1.0, "hoverDelay": 0.03, "accent": "Green", "defaultTab": "music",
-    "miniPlayer": true, "hotkey": "ctrlOptSpace", "quickSeconds": 6.0, "mediaKeys": true, "showProgress": true, "statsWithMusic": true, "artTint": true, "clipLimit": 15, "show_music": true, "show_shelf": true, "show_clips": true, "show_stats": true,
+    "miniPlayer": true, "hotkey": "ctrlOptSpace", "quickSeconds": 6.0, "keysOpen": true, "mediaKeys": true, "showProgress": true, "statsWithMusic": true, "artTint": true, "clipLimit": 15, "show_music": true, "show_shelf": true, "show_clips": true, "show_stats": true,
 ]
 
 struct Slide: ViewModifier {
@@ -118,6 +118,22 @@ struct StatsPanel: View {
     }
 }
 
+/// Flat top (flush with the screen edge) and rounded bottom corners, like the hardware notch.
+struct BottomRounded: Shape {
+    var radius: CGFloat
+    var animatableData: CGFloat { get { radius } set { radius = newValue } }
+    func path(in r: CGRect) -> Path {
+        let k = min(radius, r.width / 2, r.height)
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX, y: r.minY)); p.addLine(to: CGPoint(x: r.maxX, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY - k))
+        p.addArc(tangent1End: CGPoint(x: r.maxX, y: r.maxY), tangent2End: CGPoint(x: r.maxX - k, y: r.maxY), radius: k)
+        p.addLine(to: CGPoint(x: r.minX + k, y: r.maxY))
+        p.addArc(tangent1End: CGPoint(x: r.minX, y: r.maxY), tangent2End: CGPoint(x: r.minX, y: r.maxY - k), radius: k)
+        p.closeSubpath(); return p
+    }
+}
+
 struct NotchView: View {
     @ObservedObject var m: Model
     @AppStorage("width") var w = 460.0
@@ -145,9 +161,9 @@ struct NotchView: View {
             if m.open { openBody.frame(width: w, height: h, alignment: .top).transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .top))) }
             else if mini && m.playing { closedBody.transition(.opacity) }
         }
-        .frame(width: m.open ? w : cw, height: m.open ? h : 32, alignment: .top)
+        .frame(width: m.open ? w : m.closedWidth, height: m.open ? h : m.notch.height, alignment: .top)
         .background(Color.black)
-        .clipShape(RoundedRectangle(cornerRadius: m.open ? radius : 10, style: .continuous))
+        .clipShape(BottomRounded(radius: m.open ? radius : 10))
         .animation(.spring(response: 0.42 / speed, dampingFraction: 0.78), value: m.open)
         .animation(.easeInOut(duration: 0.25 / speed), value: m.playing)
         .foregroundColor(.white)
@@ -165,7 +181,7 @@ struct NotchView: View {
             }.frame(width: 24, height: 24).clipShape(RoundedRectangle(cornerRadius: 7))
             Spacer()
             EQ(lv: m.levels, color: accent, thin: true)
-        }.padding(.horizontal, 12).frame(height: 32)
+        }.padding(.horizontal, 12).frame(height: m.notch.height)
     }
 
     var openBody: some View {
@@ -320,6 +336,7 @@ struct SettingsView: View {
     @AppStorage("launchAtLogin") var launchAtLogin = true
     @AppStorage("hotkey") var hotkey = "ctrlOptSpace"
     @AppStorage("quickSeconds") var quickSeconds = 6.0
+    @AppStorage("keysOpen") var keysOpen = true
     @AppStorage("showProgress") var showProgress = true
     @AppStorage("statsWithMusic") var statsWithMusic = true
     @AppStorage("clipLimit") var clipLimit = 15
@@ -335,7 +352,7 @@ struct SettingsView: View {
                 slider("Open width", $w, 300...620)
                 slider("Open height", $h, 150...300)
                 slider("Corner radius", $radius, 8...40)
-                slider("Closed width", $cw, 120...300)
+                slider("Mini player width", $cw, 240...320)
                 Toggle("Tint accent from album art", isOn: $artTint)
                 slider("Animation speed", $speed, 0.5...2)
             }
@@ -345,7 +362,8 @@ struct SettingsView: View {
                 Toggle("Show stats beside music", isOn: $statsWithMusic)
                 Toggle("F7 / F8 / F9 control playback", isOn: $mediaKeys)
                 Picker("Quick view shortcut", selection: $hotkey) { ForEach(hotkeyChoices, id: \.id) { Text($0.label).tag($0.id) } }
-                slider("Quick view stays (s, 0 = until toggled)", $quickSeconds, 0...30)
+                slider("Hide after idle (s, 0 = never)", $quickSeconds, 0...30)
+                Toggle("F7 / F8 / F9 also show the notch", isOn: $keysOpen)
                 Toggle("Launch at login", isOn: $launchAtLogin).onChange(of: launchAtLogin) { on in
                     if on { try? SMAppService.mainApp.register() } else { try? SMAppService.mainApp.unregister() }
                 }

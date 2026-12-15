@@ -20,7 +20,7 @@ black pill that grows out of the notch.
 - **File shelf**: drop files on the notch, drag them out later.
 - **Clipboard history** (text, in memory only, skips items password managers mark
   as secret).
-- **Quick view shortcut** (default ⌃⌥ Space): expands the notch from the keyboard without taking focus, so you can glance at the player and stats while typing. It hides after a few seconds, on Esc, or on the same shortcut. Shortcut and duration are configurable.
+- **Quick view shortcut** (default ⌃⌥ Space): expands the notch from the keyboard without taking focus, so you can glance at the player and stats while typing. It hides after a configurable idle time counted from your last key press, click, scroll or mouse movement (not a fixed timer), on Esc, or on the same shortcut. F7/F8/F9 also bring it up and keep it open while you keep using them.
 - **F7 / F8 / F9** control playback globally (previous / play-pause / next).
 - Smooth spring animations, directional tab transitions, staggered open.
 - **Settings**: accent colour, sizes, corner radius, animation speed, hover delay,

@@ -21,6 +21,7 @@ final class StatsModel: ObservableObject { @Published var s = Snap() }
 final class Model: ObservableObject {
     @Published var open = false
     @Published var pin = false
+    @Published var notch = CGSize(width: 179, height: 32)   // real notch size, set from the screen at launch
     @Published var quick = false      // opened by shortcut, ignores hover
     private var hideItem: DispatchWorkItem?
     @Published var tab: Tab = .music
@@ -45,7 +46,7 @@ final class Model: ObservableObject {
     private let sys = SysStats()
     private let scriptQ = DispatchQueue(label: "scripts"), statsQ = DispatchQueue(label: "stats")
     private var lastChange = NSPasteboard.general.changeCount
-    private var trackKey = "", activeApp: String?
+    private var artKey = "", activeApp: String?
     private var polling = false, holdVolumeUntil = Date.distantPast
     private var pendingVolume: Double?, hist = [Double](repeating: 0, count: 30)
 
@@ -68,12 +69,31 @@ final class Model: ObservableObject {
         statsTick(); refreshMusic()
     }
 
+    /// Resting width: the real notch when idle (so it is invisible), wider while the mini player shows.
+    var closedWidth: CGFloat {
+        let d = UserDefaults.standard
+        return d.bool(forKey: "miniPlayer") && playing ? max(CGFloat(d.double(forKey: "closedWidth")), notch.width + 60) : notch.width
+    }
+
     func quickToggle() { quick ? closeQuick() : openQuick() }
-    func openQuick() {
-        quick = true; flushStats(); open = true
+    func openQuick() { quick = true; flushStats(); open = true; scheduleHide() }
+
+    /// Any real interaction (key press, click, scroll, drag, mouse move over the notch) restarts the idle countdown,
+    /// so quick view only hides after the LAST event, not on a fixed timer.
+    private var lastBump = Date.distantPast
+    func bump() {
+        guard quick, Date().timeIntervalSince(lastBump) > 0.15 else { return } // mouse moves fire constantly
+        lastBump = Date(); scheduleHide()
+    }
+    /// Media keys show the notch and keep it up while you keep pressing them.
+    func keyActivity() {
+        if quick { lastBump = .distantPast; bump() }
+        else if UserDefaults.standard.bool(forKey: "keysOpen") { openQuick() }
+    }
+    private func scheduleHide() {
         hideItem?.cancel()
         let secs = UserDefaults.standard.double(forKey: "quickSeconds")
-        guard secs > 0 else { return }
+        guard secs > 0 else { return } // 0 = stay until toggled
         let item = DispatchWorkItem { [weak self] in self?.closeQuick() }
         hideItem = item
         DispatchQueue.main.asyncAfter(deadline: .now() + secs, execute: item)
@@ -152,7 +172,7 @@ final class Model: ObservableObject {
             activeApp = nil
             if playing { playing = false }
             if track != "Nothing playing" { track = "Nothing playing"; artist = "" }
-            if art != nil { art = nil; trackKey = "" }
+            if art != nil { art = nil }; artKey = ""
             return
         }
         activeApp = i.app
@@ -163,19 +183,37 @@ final class Model: ObservableObject {
         if Date() > holdVolumeUntil, volume != i.vol { volume = i.vol }
         position = i.pos; posStamp = Date()
         let key = i.track + i.artist
-        if key != trackKey { trackKey = key; fetchArt(i.app) }
+        if key != artKey { // new track: drop the old cover (never show another track's art) and fetch
+            artKey = key; artFails = 0; art = nil; fetchArt(i.app, key: key)
+        }
     }
 
-    private func fetchArt(_ app: String) {
+    private var artFails = 0
+    /// Spotify can report an empty/stale artwork URL right at a track change, so a failed fetch is retried on the next poll.
+    private func fetchArt(_ app: String, key: String) {
         scriptQ.async { [self] in
-            var img: NSImage?
             if app == "Spotify" {
-                if let u = run("tell application \"Spotify\" to artwork url of current track")?.stringValue, let url = URL(string: u),
-                   let d = try? Data(contentsOf: url) { img = NSImage(data: d) }
+                guard let u = run("tell application \"Spotify\" to artwork url of current track")?.stringValue, let url = URL(string: u) else {
+                    return DispatchQueue.main.async { self.finishArt(nil, key) }
+                }
+                URLSession.shared.dataTask(with: url) { d, _, _ in // download off scriptQ so it can't stall player commands
+                    DispatchQueue.main.async { self.finishArt(d, key) }
+                }.resume()
             } else {
-                if let d = run("tell application \"Music\" to data of artwork 1 of current track")?.data { img = NSImage(data: d) }
+                let d = run("tell application \"Music\" to data of artwork 1 of current track")?.data
+                DispatchQueue.main.async { self.finishArt(d, key) }
             }
-            DispatchQueue.main.async { self.art = img }
+        }
+    }
+
+    private func finishArt(_ d: Data?, _ key: String, app: String = "") {
+        guard key == artKey else { return } // track changed meanwhile
+        if let d, let img = NSImage(data: d), img.isValid { art = img; artFails = 0; return }
+        artFails += 1
+        dlog("album art fetch failed (\(artFails)) for \(key)")
+        guard artFails < 6, let a = activeApp else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            if let s = self, s.artKey == key { s.fetchArt(a, key: key) }
         }
     }
 
