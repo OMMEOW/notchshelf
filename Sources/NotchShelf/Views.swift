@@ -9,7 +9,7 @@ let accents: [String: Color] = ["Blue": .blue, "Green": .green, "Pink": .pink, "
 let defaultSettings: [String: Any] = [
     "width": 460.0, "height": 210.0, "radius": 22.0, "closedWidth": 260.0,
     "animSpeed": 1.0, "hoverDelay": 0.03, "accent": "Green", "defaultTab": "music",
-    "miniPlayer": true, "hotkey": "ctrlOptSpace", "quickSeconds": 6.0, "keysOpen": true, "mediaKeys": true, "showProgress": true, "statsWithMusic": true, "artTint": true, "clipLimit": 15, "show_music": true, "show_shelf": true, "show_clips": true, "show_stats": true,
+    "miniPlayer": true, "miniPaused": true, "hotkey": "ctrlOptSpace", "quickSeconds": 6.0, "keysOpen": true, "mediaKeys": true, "showProgress": true, "statsWithMusic": true, "artTint": true, "clipLimit": 15, "show_music": true, "show_shelf": true, "show_clips": true, "show_stats": true,
 ]
 
 struct Slide: ViewModifier {
@@ -24,16 +24,19 @@ func slide(_ dir: CGFloat) -> AnyTransition {
 }
 func fmtTime(_ s: Double) -> String { let t = Int(max(s, 0)); return String(format: "%d:%02d", t / 60, t % 60) }
 
-/// Bars driven by live audio band levels; they grow up and down from the centre line.
+/// Looping equaliser glyph: bars grow up and down from a centre line while music plays, rest flat when paused.
 struct EQ: View {
-    @ObservedObject var lv: LevelsModel
-    var color: Color, thin = false
+    var on: Bool, color: Color, thin = false
     var body: some View {
-        HStack(alignment: .center, spacing: thin ? 3 : 2) {
-            ForEach(lv.v.indices, id: \.self) { i in
-                Capsule().fill(color).frame(width: thin ? 2.5 : 3, height: 3 + 15 * CGFloat(min(max(lv.v[i], 0), 1)))
-            }
-        }.frame(height: 18).animation(.easeOut(duration: 0.06), value: lv.v)
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !on)) { tl in
+            let t = tl.date.timeIntervalSinceReferenceDate
+            HStack(alignment: .center, spacing: thin ? 3 : 2) {
+                ForEach(0..<4, id: \.self) { i in
+                    Capsule().fill(color)
+                        .frame(width: thin ? 2.5 : 3, height: on ? 4 + 12 * abs(sin(t * 4.2 + Double(i) * 1.7)) : 3)
+                }
+            }.frame(height: 18)
+        }
     }
 }
 
@@ -67,6 +70,17 @@ struct Spark: View {
     }
 }
 
+/// "9.1/16 GB" style: both values in the same unit, compact.
+func fmtPair(_ used: Double, _ total: Double, binary: Bool) -> String {
+    let base = binary ? 1_073_741_824.0 : 1_000_000_000.0
+    let tb = total >= base * 1000
+    let div = tb ? base * 1000 : base
+    func n(_ x: Double) -> String { x / div >= 100 ? String(format: "%.0f", x / div) : String(format: "%.1f", x / div).replacingOccurrences(of: ".0", with: "") }
+    return "\(n(used))/\(n(total)) \(tb ? "TB" : "GB")"
+}
+let cpuCores = Double(ProcessInfo.processInfo.activeProcessorCount)
+func fmtCores(_ load: Double) -> String { String(format: "%.1f/%.0f cores", load * cpuCores, cpuCores).replacingOccurrences(of: ".0/", with: "/") }
+
 func rate(_ b: Double) -> String { fmtBytes(b) + "/s" }
 
 struct MiniStats: View {
@@ -75,18 +89,22 @@ struct MiniStats: View {
     var body: some View {
         let s = st.s
         VStack(alignment: .leading, spacing: 8) {
-            bar("CPU", s.cpu, accent)
-            bar("RAM", s.ram.used / s.ram.total, .cyan)
-            bar("Disk", s.disk.used / s.disk.total, .orange)
-            if let b = s.batt { bar(b.charging ? "Batt ⚡︎" : "Batt", b.pct, b.pct < 0.2 ? .red : .yellow) }
+            bar("CPU", s.cpu, accent, fmtCores(s.cpu))
+            bar("RAM", s.ram.used / s.ram.total, .cyan, fmtPair(s.ram.used, s.ram.total, binary: true))
+            bar("Disk", s.disk.used / s.disk.total, .orange, fmtPair(s.disk.used, s.disk.total, binary: false))
+            if let b = s.batt { bar(b.charging ? "Batt ⚡︎" : "Batt", b.pct, b.pct < 0.2 ? .red : .yellow, "") }
             HStack(spacing: 8) {
                 Label(rate(s.net.down), systemImage: "arrow.down"); Label(rate(s.net.up), systemImage: "arrow.up")
             }.font(.system(size: 8)).foregroundColor(.gray).lineLimit(1).minimumScaleFactor(0.6)
         }
     }
-    func bar(_ label: String, _ v: Double, _ color: Color) -> some View {
+    func bar(_ label: String, _ v: Double, _ color: Color, _ detail: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            HStack { Text(label); Spacer(); Text("\(Int(min(max(v, 0), 1) * 100))%").monospacedDigit() }.font(.system(size: 10, weight: .medium))
+            HStack(spacing: 4) {
+                Text(label); Spacer(minLength: 2)
+                Text(detail).font(.system(size: 8)).foregroundColor(.gray).lineLimit(1).minimumScaleFactor(0.7)
+                Text("\(Int(min(max(v, 0), 1) * 100))%").monospacedDigit().frame(minWidth: 26, alignment: .trailing)
+            }.font(.system(size: 10, weight: .medium))
             GeometryReader { g in
                 ZStack(alignment: .leading) {
                     Capsule().fill(color.opacity(0.2))
@@ -104,9 +122,9 @@ struct StatsPanel: View {
         let s = st.s
         VStack(spacing: 8) {
             HStack(alignment: .top, spacing: 18) {
-                Ring(value: s.cpu, label: "CPU", detail: "", color: accent)
-                Ring(value: s.ram.used / s.ram.total, label: "RAM", detail: "\(fmtBytes(s.ram.used)) / \(fmtBytes(s.ram.total))", color: .cyan)
-                Ring(value: s.disk.used / s.disk.total, label: "Disk", detail: "\(fmtBytes(s.disk.used)) used", color: .orange)
+                Ring(value: s.cpu, label: "CPU", detail: fmtCores(s.cpu), color: accent)
+                Ring(value: s.ram.used / s.ram.total, label: "RAM", detail: fmtPair(s.ram.used, s.ram.total, binary: true), color: .cyan)
+                Ring(value: s.disk.used / s.disk.total, label: "Disk", detail: fmtPair(s.disk.used, s.disk.total, binary: false), color: .orange)
                 if let b = s.batt { Ring(value: b.pct, label: b.charging ? "Charging" : "Battery", detail: "", color: b.pct < 0.2 ? .red : .yellow) }
                 Spark(data: s.cpuHist, color: accent).frame(width: 70, height: 40).padding(.top, 8)
             }
@@ -159,7 +177,7 @@ struct NotchView: View {
     var body: some View {
         ZStack(alignment: .top) {
             if m.open { openBody.frame(width: w, height: h, alignment: .top).transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .top))) }
-            else if mini && m.playing { closedBody.transition(.opacity) }
+            else if m.showMini { closedBody.transition(.opacity) }
         }
         .frame(width: m.open ? w : m.closedWidth, height: m.open ? h : m.notch.height, alignment: .top)
         .background(Color.black)
@@ -180,7 +198,7 @@ struct NotchView: View {
                 if let a = m.art { Image(nsImage: a).resizable().scaledToFill() } else { Color.gray.opacity(0.4) }
             }.frame(width: 24, height: 24).clipShape(RoundedRectangle(cornerRadius: 7))
             Spacer()
-            EQ(lv: m.levels, color: accent, thin: true)
+            EQ(on: m.playing, color: accent, thin: true)
         }.padding(.horizontal, 12).frame(height: m.notch.height)
     }
 
@@ -237,7 +255,7 @@ struct NotchView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(m.track).font(.headline).lineLimit(1)
                         Text(m.artist).font(.subheadline).foregroundColor(.gray).lineLimit(1)
-                        EQ(lv: m.levels, color: accent, thin: true).padding(.top, 2)
+                        EQ(on: m.playing, color: accent, thin: true).padding(.top, 2)
                     }
                     Spacer(minLength: 0)
                 }
@@ -253,7 +271,7 @@ struct NotchView: View {
             }
             if statsWithMusic {
                 Rectangle().fill(Color.white.opacity(0.12)).frame(width: 1)
-                MiniStats(st: m.stats, accent: accent).frame(width: 118)
+                MiniStats(st: m.stats, accent: accent).frame(width: 150)
             }
         }.frame(maxHeight: .infinity)
     }
@@ -337,6 +355,7 @@ struct SettingsView: View {
     @AppStorage("hotkey") var hotkey = "ctrlOptSpace"
     @AppStorage("quickSeconds") var quickSeconds = 6.0
     @AppStorage("keysOpen") var keysOpen = true
+    @AppStorage("miniPaused") var miniPaused = true
     @AppStorage("showProgress") var showProgress = true
     @AppStorage("statsWithMusic") var statsWithMusic = true
     @AppStorage("clipLimit") var clipLimit = 15
@@ -359,6 +378,7 @@ struct SettingsView: View {
             Section("Behavior") {
                 slider("Hover delay (s)", $delay, 0...1)
                 Toggle("Mini player when closed", isOn: $mini)
+                Toggle("Keep mini player while paused", isOn: $miniPaused)
                 Toggle("Show stats beside music", isOn: $statsWithMusic)
                 Toggle("F7 / F8 / F9 control playback", isOn: $mediaKeys)
                 Picker("Quick view shortcut", selection: $hotkey) { ForEach(hotkeyChoices, id: \.id) { Text($0.label).tag($0.id) } }

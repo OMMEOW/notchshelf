@@ -5,7 +5,7 @@ import ServiceManagement
 final class Panel: NSPanel { override var canBecomeKey: Bool { true } }
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    var keyItem: NSMenuItem!, audioItem: NSMenuItem!
+    var keyItem: NSMenuItem!
     let m = Model()
     var panel: Panel!
     var settingsWin: NSWindow?
@@ -35,7 +35,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.button?.image = NSImage(systemSymbolName: "rectangle.topthird.inset.filled", accessibilityDescription: "NotchShelf")
         let menu = NSMenu()
         keyItem = menu.addItem(withTitle: "", action: #selector(openAccessibility), keyEquivalent: ""); keyItem.target = self
-        audioItem = menu.addItem(withTitle: "", action: #selector(openScreenRecording), keyEquivalent: ""); audioItem.target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quick View", action: #selector(quickView), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: ",").target = self
@@ -87,10 +86,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         keys.start()
         keyItem.title = keys.running ? "✓ F7 / F8 / F9 active" : "⚠︎ Allow Accessibility for F7 / F8 / F9…"
-        audioItem.title = CGPreflightScreenCaptureAccess() ? "✓ Live equalizer active" : "⚠︎ Allow Screen Recording for equalizer…"
     }
     @objc func openAccessibility() { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!) }
-    @objc func openScreenRecording() { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!) }
 
     @objc func quickView() { m.quickToggle() }
 

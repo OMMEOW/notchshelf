@@ -7,8 +7,7 @@ enum Tab: String, CaseIterable {
     var title: String { rawValue.capitalized }
 }
 
-// High-frequency data lives in its own objects so only the views that show it re-render, not the whole notch.
-final class LevelsModel: ObservableObject { @Published var v: [Double] = [0, 0, 0, 0] }
+// High-frequency data lives in its own object so only the views that show it re-render, not the whole notch.
 
 struct Snap {
     var cpu = 0.0, cpuHist = [Double](repeating: 0, count: 30)
@@ -29,7 +28,8 @@ final class Model: ObservableObject {
     @Published var clips: [String] = []
     @Published var track = "Nothing playing"
     @Published var artist = ""
-    @Published var playing = false { didSet { if playing != oldValue { playing ? meter.start() : meter.stop() } } }
+    @Published var playing = false
+    @Published var active = false     // a player has a track loaded (playing or paused)
     @Published var art: NSImage? { didSet { artColor = art.flatMap(Model.dominant) } }
     @Published var artColor: Color?
     @Published var duration = 0.0
@@ -41,8 +41,7 @@ final class Model: ObservableObject {
     var position = 0.0
     var posStamp = Date()
 
-    let levels = LevelsModel(), stats = StatsModel()
-    let meter = AudioMeter()
+    let stats = StatsModel()
     private let sys = SysStats()
     private let scriptQ = DispatchQueue(label: "scripts"), statsQ = DispatchQueue(label: "stats")
     private var lastChange = NSPasteboard.general.changeCount
@@ -53,13 +52,11 @@ final class Model: ObservableObject {
     struct Info { var app: String, playing: Bool, track: String, artist: String, pos: Double, dur: Double, vol: Double }
 
     init() {
-        meter.onLevels = { [weak self] in self?.levels.v = $0 }
         tab = Tab(rawValue: UserDefaults.standard.string(forKey: "defaultTab") ?? "") ?? .music
         Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in self?.clipTick() }
         Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.statsTick() }
         Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
             guard let s = self else { return }
-            if s.playing && !s.meter.active { s.meter.start() } // picks up Screen Recording permission once granted
             if s.open || UserDefaults.standard.bool(forKey: "miniPlayer") { s.refreshMusic() }
         }
         // players announce track/state changes, so the UI reacts instantly instead of waiting for a poll
@@ -69,10 +66,16 @@ final class Model: ObservableObject {
         statsTick(); refreshMusic()
     }
 
+    /// Mini player shows while playing, or also while paused if "miniPaused" is on.
+    var showMini: Bool {
+        let d = UserDefaults.standard
+        return d.bool(forKey: "miniPlayer") && (playing || (active && d.bool(forKey: "miniPaused")))
+    }
+
     /// Resting width: the real notch when idle (so it is invisible), wider while the mini player shows.
     var closedWidth: CGFloat {
         let d = UserDefaults.standard
-        return d.bool(forKey: "miniPlayer") && playing ? max(CGFloat(d.double(forKey: "closedWidth")), notch.width + 60) : notch.width
+        return showMini ? max(CGFloat(d.double(forKey: "closedWidth")), notch.width + 60) : notch.width
     }
 
     func quickToggle() { quick ? closeQuick() : openQuick() }
@@ -170,12 +173,14 @@ final class Model: ObservableObject {
     private func apply(_ i: Info?) {
         guard let i else {
             activeApp = nil
+            if active { active = false }
             if playing { playing = false }
             if track != "Nothing playing" { track = "Nothing playing"; artist = "" }
             if art != nil { art = nil }; artKey = ""
             return
         }
         activeApp = i.app
+        if !active { active = true }
         if playing != i.playing { playing = i.playing }
         if track != i.track { track = i.track }
         if artist != i.artist { artist = i.artist }

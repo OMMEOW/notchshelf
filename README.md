@@ -12,8 +12,8 @@ black pill that grows out of the notch.
 
 - **Now playing** for Spotify and Apple Music: cover art, title, artist, seekable
   progress bar with timestamps, volume slider, play/pause/previous/next.
-- **Live equalizer** driven by the real audio output (4 frequency bands, bars grow
-  from a centre line), tinted with the colour of the album cover.
+- **Equalizer glyph**: a looping 4-bar animation (bars grow from a centre line while
+  music plays, flat when paused), tinted with the colour of the album cover.
 - **Mini player** in the resting pill: cover on the left, equalizer on the right.
 - **Stats** beside the music controls: CPU, RAM, disk, battery and network speed,
   plus a full stats tab with rings and a CPU history line.
@@ -52,10 +52,9 @@ macOS asks for these the first time they are needed. Nothing leaves your machine
 |---|---|
 | Automation (Spotify / Music) | Reading the current track, artwork and controlling playback |
 | Accessibility | Catching F7 / F8 / F9 and the quick-view shortcut globally |
-| Screen & System Audio Recording | Measuring audio levels for the equalizer (levels only, nothing is recorded or stored) |
 
-The menu-bar icon shows the status of the last two and links straight to the right
-System Settings page.
+The menu-bar icon shows whether the F-key listener is active and links straight to the
+right System Settings page.
 
 ## Project layout
 
@@ -65,7 +64,6 @@ Sources/NotchShelf/
   Model.swift      app state, music polling (background), clipboard, stats sampling
   Views.swift      notch UI and settings window
   Sys.swift        CPU / RAM / disk / battery / network readers
-  AudioMeter.swift system-audio FFT (ScreenCaptureKit + Accelerate)
   MediaKeys.swift  global F7/F8/F9 event tap
 build_app.sh       packages and installs the .app
 ```
@@ -88,6 +86,7 @@ build_app.sh       packages and installs the .app
 - [ ] Notifications and "live activities": timers, downloads, charging, AirPods
 - [ ] Battery and device widgets (AirPods, keyboard, mouse)
 - [ ] Multi-display support and per-display layout
+- [ ] Optional audio-reactive equalizer (system audio levels)
 - [ ] Hover gestures: swipe to switch tabs, scroll to change volume
 - [ ] Fully custom hotkey recorder and remappable media keys
 - [ ] Themes, custom colours, widget order and a drag-to-arrange layout
